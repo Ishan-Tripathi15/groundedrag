@@ -1,0 +1,13 @@
+Account Security Guidelines
+
+All accounts must use two-factor authentication (2FA) via an authenticator
+app or SMS. Passwords must be at least 12 characters and are required to
+be rotated every 180 days for accounts with administrative privileges.
+
+If suspicious activity is detected, the account is automatically locked
+and the user is notified by email. Users can unlock their account by
+verifying their identity through the recovery flow at
+account.example.com/recover.
+
+We do not store passwords in plaintext; all credentials are hashed using
+bcrypt with a per-user salt.

@@ -1,0 +1,5 @@
+{"question": "How many days do I have to request a refund on a physical product?", "expected_answer_contains": "30 days"}
+{"question": "Is expedited shipping available, and how much does it cost?", "expected_answer_contains": "$14.99"}
+{"question": "How are user passwords stored?", "expected_answer_contains": "bcrypt"}
+{"question": "What happens if I request a refund as store credit instead of cash?", "expected_answer_contains": "immediately"}
+{"question": "Do international orders have to pay import duties?", "expected_answer_contains": "customer"}
