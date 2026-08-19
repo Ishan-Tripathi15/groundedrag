@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GroundedRAG — RAG that checks its own citations</title>
+<meta name="description" content="A reference implementation of agentic RAG that verifies every cited claim against retrieved evidence before answering, rewriting and retrying rather than shipping a fabricated answer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="grain" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar__inner">
+    <span class="case-no">CASE FILE NO. GR&#8209;0417</span>
+    <span class="wordmark">GroundedRAG</span>
+    <nav class="topnav" aria-label="Section navigation">
+      <a href="#how-it-works">How it works</a>
+      <a href="#trace">Trace</a>
+      <a href="#structure">Structure</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="#config">Config</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+    <div class="hero__left reveal">
+      <p class="eyebrow">Agentic RAG &middot; self&#8209;verifying</p>
+      <h1 class="hero__title">Don't trust<br>the first answer.</h1>
+      <p class="hero__sub">
+        Most retrieval-augmented systems stop at <em>retrieve &rarr; generate</em>.
+        That's also where they quietly start hallucinating — a model cites a
+        source, but the claim it makes isn't actually in that source.
+        GroundedRAG adds the step most tutorials skip: the agent checks its
+        own answer against the evidence before it leaves the building.
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn--primary" href="#trace">Read a live trace</a>
+        <a class="btn btn--ghost" href="#how-it-works">How it works</a>
+      </div>
+    </div>
+
+    <div class="hero__right reveal reveal--delay-1">
+      <div class="dossier" role="img" aria-label="Diagram of the retrieve, generate, verify and retry pipeline">
+        <div class="dossier__tab">EXHIBIT A — PIPELINE</div>
+        <ol class="dossier__steps">
+          <li>
+            <span class="step-no">01</span>
+            <div>
+              <p class="step-title">Retrieve</p>
+              <p class="step-desc">Top-k chunks pulled from the vector store</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-no">02</span>
+            <div>
+              <p class="step-title">Generate</p>
+              <p class="step-desc">Draft answer, every claim cited <code>[1] [2]</code></p>
+            </div>
+          </li>
+          <li>
+            <span class="step-no">03</span>
+            <div>
+              <p class="step-title">Verify</p>
+              <p class="step-desc">LLM-as-judge scores groundedness per claim</p>
+            </div>
+          </li>
+          <li class="step--branch">
+            <span class="step-no">04</span>
+            <div>
+              <p class="step-title">Decide</p>
+              <p class="step-desc">Score &ge; 0.70 &rarr; ship it. Below &rarr; rewrite the query and go again, up to 2&times;.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="dossier__stamp stamp stamp--gold">grounded &middot; 0.95</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ WHY IT MATTERS ============ -->
+  <section class="why">
+    <div class="why__mark reveal">02</div>
+    <div class="why__body reveal">
+      <h2>Why citation-faithfulness is the gap</h2>
+      <p class="pull-quote">
+        &ldquo;A fluent paragraph with a footnote isn't the same thing as a
+        correct answer.&rdquo;
+      </p>
+      <p>
+        Citation-faithfulness is one of the widest gaps between a RAG demo and
+        a RAG you can put in front of users. A system that can catch and
+        correct its own ungrounded answers — or admit outright that it
+        doesn't know — is materially more trustworthy than one that always
+        hands back a confident paragraph. This repo is a small, readable
+        reference implementation of that pattern: built to be forked and
+        adapted, not treated as a black box.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="flow" id="how-it-works">
+    <div class="section-head reveal">
+      <span class="section-no">03</span>
+      <h2>The retrieve &middot; verify &middot; retry loop</h2>
+      <p>Four stages, one exit condition, and a loop that only fires when the evidence doesn't back up the draft.</p>
+    </div>
+
+    <div class="flow__diagram reveal">
+      <svg class="flow__connector" viewBox="0 0 900 620" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M 450 90 V 170" class="line line--main" />
+        <path d="M 450 250 V 330" class="line line--main" />
+        <path d="M 450 410 V 460" class="line line--main" />
+        <path d="M 450 460 L 650 460" class="line line--main" />
+        <path d="M 450 460 L 250 460" class="line line--retry" />
+        <path d="M 250 460 C 90 460, 90 260, 250 250 C 300 246, 360 250, 400 252" class="line line--retry" marker-end="url(#arrow-retry)" />
+        <defs>
+          <marker id="arrow-retry" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--accent-rust)" />
+          </marker>
+        </defs>
+      </svg>
+
+      <div class="flow__node" style="grid-area: retrieve;">
+        <span class="flow__no">01</span>
+        <h3>Retrieve</h3>
+        <p>Similarity search against the Chroma collection returns the top-k supporting chunks for the current query.</p>
+      </div>
+      <div class="flow__node" style="grid-area: generate;">
+        <span class="flow__no">02</span>
+        <h3>Generate</h3>
+        <p>The model answers strictly from the numbered excerpts, citing every factual claim it makes.</p>
+      </div>
+      <div class="flow__node" style="grid-area: verifynode;">
+        <span class="flow__no">03</span>
+        <h3>Verify</h3>
+        <p>A second pass acts as a strict judge, checking each cited claim against the excerpt it names and returning a groundedness score.</p>
+      </div>
+      <div class="flow__node flow__node--exit" style="grid-area: ship;">
+        <span class="flow__no">&#10003;</span>
+        <h3>Return</h3>
+        <p>Score at or above the threshold &mdash; answer, citations, and score go back to the caller.</p>
+      </div>
+      <div class="flow__node flow__node--retry" style="grid-area: rewrite;">
+        <span class="flow__no">&#8635;</span>
+        <h3>Rewrite &amp; retry</h3>
+        <p>Below threshold &mdash; the unsupported claims drive a rewritten query, and the loop repeats up to <code>MAX_VERIFICATION_RETRIES</code> times.</p>
+      </div>
+    </div>
+    <p class="flow__footnote">Still ungrounded after the retry budget runs out? The answer returns flagged as low-confidence instead of dressed up as fact.</p>
+  </section>
+
+  <!-- ============ WORKED TRACE ============ -->
+  <section class="trace" id="trace">
+    <div class="section-head reveal">
+      <span class="section-no">04</span>
+      <h2>A worked trace, end to end</h2>
+      <p>Question against the bundled sample docs — this one needs a second pass before it's grounded.</p>
+    </div>
+
+    <div class="trace__question reveal">
+      <span class="trace__q-label">Q</span>
+      <p>&ldquo;Do international orders have to pay import duties?&rdquo;</p>
+    </div>
+
+    <div class="trace__attempts">
+      <article class="attempt reveal">
+        <header class="attempt__head">
+          <span class="attempt__tag">Attempt 1 of 3</span>
+          <span class="stamp stamp--rust">not grounded &middot; 0.61</span>
+        </header>
+        <div class="attempt__body">
+          <div class="evidence-card">
+            <span class="evidence-card__tag">[1] shipping_policy.md &middot; chunk 0</span>
+            <p>&ldquo;International shipping is available to Canada, the UK, and the EU, with delivery times of 10-21 business days depending on customs processing.&rdquo;</p>
+          </div>
+          <div class="attempt__draft">
+            <p class="attempt__draft-label">Draft answer</p>
+            <p>International orders are subject to customs processing, which affects delivery time <span class="cite">[1]</span>. This may include import duties.</p>
+          </div>
+          <div class="verdict">
+            <p class="verdict__label">Verifier</p>
+            <p>Unsupported claim: <em>&ldquo;this may include import duties&rdquo;</em> — source [1] describes customs processing delays, not who pays duties.</p>
+          </div>
+        </div>
+      </article>
+
+      <div class="trace__rewrite reveal">
+        <span class="trace__rewrite-arrow" aria-hidden="true">&#8635;</span>
+        <p><span class="trace__rewrite-label">Query rewritten &rarr;</span> &ldquo;international order customs duties responsibility&rdquo;</p>
+      </div>
+
+      <article class="attempt attempt--final reveal">
+        <header class="attempt__head">
+          <span class="attempt__tag">Attempt 2 of 3</span>
+          <span class="stamp stamp--gold">grounded &middot; 0.93</span>
+        </header>
+        <div class="attempt__body">
+          <div class="evidence-card">
+            <span class="evidence-card__tag">[1] shipping_policy.md &middot; chunk 1</span>
+            <p>&ldquo;International orders may be subject to import duties, which are the responsibility of the customer.&rdquo;</p>
+          </div>
+          <div class="attempt__draft">
+            <p class="attempt__draft-label">Final answer</p>
+            <p>Yes. International orders may be subject to import duties, and responsibility for paying them falls on the customer, not the seller <span class="cite">[1]</span>.</p>
+          </div>
+          <div class="verdict verdict--pass">
+            <p class="verdict__label">Verifier</p>
+            <p>Claim fully supported by the cited excerpt. Returned to caller with citations attached.</p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ PROJECT STRUCTURE ============ -->
+  <section class="structure" id="structure">
+    <div class="section-head reveal">
+      <span class="section-no">05</span>
+      <h2>What's in the repo</h2>
+      <p>Small on purpose — every file earns its place in the loop above.</p>
+    </div>
+    <div class="tree reveal">
+      <pre><code><span class="tree__dir">groundedrag/</span>
+<span class="tree__dir">├── groundedrag/</span>
+│   ├── config.py      <span class="tree__note"># env-driven settings</span>
+│   ├── llm.py         <span class="tree__note"># Anthropic + FakeLLM for tests</span>
+│   ├── chunking.py    <span class="tree__note"># paragraph-aware text chunker</span>
+│   ├── ingest.py       <span class="tree__note"># load docs -&gt; chunk -&gt; embed -&gt; Chroma</span>
+│   ├── retriever.py   <span class="tree__note"># similarity search wrapper</span>
+│   ├── agent.py        <span class="tree__note"># retrieve/generate/verify/retry loop</span>
+│   └── eval.py          <span class="tree__note"># runs a QA set, reports groundedness</span>
+<span class="tree__dir">├── cli.py</span>                <span class="tree__note"># `ingest`, `ask`, `eval` commands</span>
+<span class="tree__dir">├── sample_docs/</span>          <span class="tree__note"># 3 short policy docs, runs out of the box</span>
+<span class="tree__dir">├── eval/eval_set.jsonl</span>   <span class="tree__note"># sample QA set for the eval harness</span>
+<span class="tree__dir">└── tests/</span>                <span class="tree__note"># unit tests — no API key required</span></code></pre>
+    </div>
+  </section>
+
+  <!-- ============ QUICKSTART ============ -->
+  <section class="quickstart" id="quickstart">
+    <div class="section-head reveal">
+      <span class="section-no">06</span>
+      <h2>Running it</h2>
+      <p>Three commands against the bundled sample docs, no infrastructure to stand up first.</p>
+    </div>
+
+    <div class="terminal-grid">
+      <div class="terminal reveal">
+        <div class="terminal__bar"><span></span><span></span><span></span><p>setup</p></div>
+        <pre class="terminal__body"><code><span class="prompt">$</span> pip install -r requirements.txt
+<span class="prompt">$</span> cp .env.example .env  <span class="comment"># add your ANTHROPIC_API_KEY</span></code></pre>
+        <button class="copy-btn" type="button" data-copy="pip install -r requirements.txt&#10;cp .env.example .env">Copy</button>
+      </div>
+
+      <div class="terminal reveal">
+        <div class="terminal__bar"><span></span><span></span><span></span><p>ingest</p></div>
+        <pre class="terminal__body"><code><span class="prompt">$</span> python cli.py ingest sample_docs
+Ingested 7 chunks from 'sample_docs'.</code></pre>
+        <button class="copy-btn" type="button" data-copy="python cli.py ingest sample_docs">Copy</button>
+      </div>
+
+      <div class="terminal reveal">
+        <div class="terminal__bar"><span></span><span></span><span></span><p>ask</p></div>
+        <pre class="terminal__body"><code><span class="prompt">$</span> python cli.py ask <span class="str">"How many days do I have to request a refund?"</span></code></pre>
+        <button class="copy-btn" type="button" data-copy='python cli.py ask "How many days do I have to request a refund?"'>Copy</button>
+      </div>
+
+      <div class="terminal reveal">
+        <div class="terminal__bar"><span></span><span></span><span></span><p>eval</p></div>
+        <pre class="terminal__body"><code><span class="prompt">$</span> python cli.py eval eval/eval_set.jsonl</code></pre>
+        <button class="copy-btn" type="button" data-copy="python cli.py eval eval/eval_set.jsonl">Copy</button>
+      </div>
+    </div>
+
+    <div class="docker reveal">
+      <p class="docker__label">Or in Docker</p>
+      <pre><code><span class="prompt">$</span> docker build -t groundedrag .
+<span class="prompt">$</span> docker run --env-file .env -v $(pwd)/.chroma:/app/.chroma groundedrag ask <span class="str">"your question"</span></code></pre>
+    </div>
+  </section>
+
+  <!-- ============ CONFIG ============ -->
+  <section class="config" id="config">
+    <div class="section-head reveal">
+      <span class="section-no">07</span>
+      <h2>Every setting is an environment variable</h2>
+      <p>Tune groundedness strictness against latency and cost without touching code.</p>
+    </div>
+    <div class="config-table reveal">
+      <table>
+        <thead>
+          <tr><th>Variable</th><th>Default</th><th>Controls</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>&mdash;</td><td>Auth for the generate &amp; verify calls</td></tr>
+          <tr><td><code>LLM_MODEL</code></td><td><code>claude-sonnet-5</code></td><td>Model used for generation and judging</td></tr>
+          <tr><td><code>LLM_MAX_TOKENS</code></td><td><code>1024</code></td><td>Cap on generated answer length</td></tr>
+          <tr><td><code>EMBEDDING_MODEL</code></td><td><code>all-MiniLM-L6-v2</code></td><td>sentence-transformers model for chunk embeddings</td></tr>
+          <tr><td><code>CHUNK_SIZE</code> / <code>CHUNK_OVERLAP</code></td><td><code>800</code> / <code>120</code></td><td>Paragraph-aware chunking granularity</td></tr>
+          <tr><td><code>TOP_K</code></td><td><code>5</code></td><td>Chunks pulled per retrieval pass</td></tr>
+          <tr><td><code>GROUNDEDNESS_THRESHOLD</code></td><td><code>0.7</code></td><td>Minimum judge score to accept an answer</td></tr>
+          <tr><td><code>MAX_VERIFICATION_RETRIES</code></td><td><code>2</code></td><td>Rewrite-and-retry attempts before flagging low-confidence</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ ROADMAP ============ -->
+  <section class="roadmap" id="roadmap">
+    <div class="section-head reveal">
+      <span class="section-no">08</span>
+      <h2>Open leads</h2>
+      <p>Directions worth forking the repo for.</p>
+    </div>
+    <ul class="leads reveal">
+      <li><span class="leads__tag">01</span>Swap the LLM-as-judge verifier for a lighter-weight NLI model to cut verification latency.</li>
+      <li><span class="leads__tag">02</span>Add a web-search fallback tool for questions the local documents don't cover.</li>
+      <li><span class="leads__tag">03</span>Stream the draft answer while verification runs, only surfacing it once grounded.</li>
+      <li><span class="leads__tag">04</span>A small UI for non-technical users to ingest documents and ask questions directly.</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="footer__inner">
+    <span class="wordmark wordmark--small">GroundedRAG</span>
+    <p>MIT licensed &middot; a reference implementation, built to be forked.</p>
+    <span class="stamp stamp--gold stamp--small">case closed</span>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
