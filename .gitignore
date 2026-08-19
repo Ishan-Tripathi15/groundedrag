@@ -7,3 +7,6 @@ venv/
 *.egg-info/
 .pytest_cache/
 .DS_Store
+
+# Local Netlify folder
+.netlify
